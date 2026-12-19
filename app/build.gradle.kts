@@ -49,5 +49,5 @@ dependencies {
     implementation("io.github.webrtc-sdk:android:137.7151.05")
     implementation("com.google.mediapipe:tasks-audio:1.4.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20261213")
 }
