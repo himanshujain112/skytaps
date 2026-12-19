@@ -5,6 +5,8 @@
 
 **Skytaps is an open-source Skydive alternative for Android with Gemini Live support.** Use your voice or type a request to open apps, tap buttons, scroll and enter text.
 
+Skytaps is designed for people who control their phones without touch or need spoken feedback. [Report an accessibility barrier](https://github.com/himanshujain112/skytaps/issues/new?template=accessibility.yml) or [see what changed](CHANGELOG.md).
+
 **Nimbus** sits at the screen edge, shows short replies and steps aside for actions. Tap the cloud for **Stop**. Speak back while a live model is talking to change direction.
 
 <p align="center">
@@ -14,7 +16,20 @@
   <img src="docs/images/settings.png" width="23%" alt="Settings with ChatGPT sign-in, Android permissions and automatic update checks">
 </p>
 
-*Preview of the upcoming interface. The public build still uses the previous controls and does not yet include ChatGPT Skydive.*
+<details>
+<summary>Gemini Live settings and hands-free Local controls</summary>
+
+<p align="center">
+  <img src="docs/images/gemini.png" width="30%" alt="Gemini Live settings with Speak replies and Share screen images">
+  <img src="docs/images/screenshot.png" width="30%" alt="A local screenshot request with Android’s saved screenshot thumbnail">
+  <img src="docs/images/camera.png" width="30%" alt="Nimbus pressing the photo shutter in the Android emulator’s camera">
+</p>
+
+The Android 11 emulator saved both a screenshot and a photo from its simulated camera. Camera controls vary by device.
+
+</details>
+
+*These screenshots preview the development build. The public branch still uses the previous controls. ChatGPT Skydive and the new Local capture commands are in development.*
 
 **Requires Android 11 (API 30) or newer.** Skytaps uses Kotlin, Jetpack Compose and Material 3. It runs without root or a desktop companion. Local controls work without an account.
 
@@ -90,6 +105,6 @@ Before considering Play distribution, review [Google Play’s AccessibilityServi
 
 ## Contributing
 
-Read [the contributing guide](CONTRIBUTING.md) before opening a pull request. [Report vulnerabilities privately](SECURITY.md). Keep screenshots and examples free of real personal data.
+Read the [contributing guide](CONTRIBUTING.md) and [community guidelines](CODE_OF_CONDUCT.md) before opening a pull request. [Report vulnerabilities privately](SECURITY.md). Keep screenshots and examples free of personal data.
 
 Skytaps is [MIT licensed](LICENSE). [Third-party components](app/src/main/assets/licenses/Third-party.txt) retain their respective licenses.

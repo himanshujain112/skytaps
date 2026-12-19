@@ -1,0 +1,46 @@
+name: Accessibility barrier
+description: Report a task that cannot be completed by voice, with a screen reader or with another input method.
+title: "[Accessibility] "
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A text description is enough. You do not need to describe a disability or share a recording.
+        Use fictional names and messages. Leave out personal details, credentials and raw logs.
+        Report security problems [privately](https://github.com/himanshujain112/skytaps/security/advisories/new).
+  - type: textarea
+    id: goal
+    attributes:
+      label: What did you want to do?
+      description: Include the starting screen and a made-up example command if useful.
+      placeholder: Open the first chat and play the video.
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: Where did you get stuck?
+      description: What did you hear or see? Mention any unexpected tap, missing announcement or step that did not happen.
+    validations:
+      required: true
+  - type: dropdown
+    id: controls
+    attributes:
+      label: Which controls did you use?
+      multiple: true
+      options:
+        - Voice
+        - TalkBack or another screen reader
+        - Switch Access
+        - Keyboard
+        - Touch
+        - Another input method
+  - type: input
+    id: environment
+    attributes:
+      label: Device, Android version, Skytaps version and mode, if known
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would let you finish the task?

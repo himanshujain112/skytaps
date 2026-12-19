@@ -2,6 +2,8 @@
 
 Check existing issues before filing a bug or suggesting a feature. For changes to permissions, sign-in or action approval, describe the user flow and privacy impact before starting a large patch. Report vulnerabilities through the [security policy](SECURITY.md).
 
+Please follow the [community guidelines](CODE_OF_CONDUCT.md). If a task requires a tap, loses focus or gives no usable feedback, use the [accessibility report](https://github.com/himanshujain112/skytaps/issues/new?template=accessibility.yml). A short written example is sufficient.
+
 ## Make a change
 
 1. Fork the repository and branch from `main`. Keep each pull request focused on one change.
@@ -14,7 +16,15 @@ Check existing issues before filing a bug or suggesting a feature. For changes t
 
 The release build is unsigned. You don't need signing credentials to contribute.
 
+## Submit a pull request
+
+All changes to `main`, including maintainer changes, go through a pull request. Update your branch from `main` and wait for **Test, lint and build** to pass. The release signing job runs only for version tags. Direct pushes, force pushes and deletion of `main` are blocked.
+
+For user-visible changes, add a brief entry under **Unreleased** in the [changelog](CHANGELOG.md). Describe what people can now do and mention any changes to permissions, costs or supported Android versions.
+
 ## Check the behavior
+
+For accessibility changes, try the complete task without touching the screen and describe any step that still needs touch. Check that TalkBack announces controls and status changes, that text can grow without hiding Stop, and that cancellation works during a multi-step command. Record which paths you tested and which remain untested.
 
 For changes to controls, check that ordinary navigation runs without a prompt. Use a disposable test fixture to check that sensitive actions pause, tapping Nimbus reveals **Stop**, and switching screens cancels pending approval. For voice changes, check that typing works with the mic denied, two commands run in a single live session, and locking the phone stops capture. Test providers with synthetic data. Keep the default test suite independent of accounts and API keys.
 
