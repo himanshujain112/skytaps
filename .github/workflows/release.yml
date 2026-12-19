@@ -1,0 +1,94 @@
+name: Release
+run-name: ${{ inputs.preview && 'Preview' || 'Release' }} a ${{ inputs.bump }} version from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major]
+      preview:
+        description: Preview only, without creating a tag or publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skytaps-release-${{ inputs.preview && 'preview' || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Choose the next version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      reuse: ${{ steps.version.outputs.reuse }}
+    steps:
+      - name: Require main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run Release from main."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan the release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
+            | python3 .github/scripts/next_version.py "$BUMP"
+
+  publish:
+    name: Publish ${{ needs.plan.outputs.tag }}
+    needs: plan
+    if: ${{ !inputs.preview }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: write
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - name: Tag the selected commit
+        env:
+          REUSE: ${{ needs.plan.outputs.reuse }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          if [[ "$(gh api "$repo/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "::error::Main has moved. Start a new Release run."
+            exit 1
+          fi
+          if [[ "$REUSE" != true ]]; then
+            gh api "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          fi
+          [[ "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]
+      # GITHUB_TOKEN tag pushes do not start push workflows. Dispatch on the
+      # tag so only the existing tag-restricted Android job can use the key.
+      - name: Run Android checks, signing and publication
+        run: |
+          set -euo pipefail
+          run_id=$(gh api -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/dispatches" \
+            -f ref="$TAG" -f "inputs[release_sha]=$GITHUB_SHA" --jq .workflow_run_id)
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          echo "[Android build and signing]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id)" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --interval 20 --compact --exit-status
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,url \
+            | jq -er 'select(.isDraft == false and .isPrerelease == false) | "[Published release](\(.url))"' >> "$GITHUB_STEP_SUMMARY"
