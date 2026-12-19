@@ -16,4 +16,4 @@
 
 <!-- Remove credentials, sign-in URLs, personal commands, raw logs and sensitive screen content from the diff and attachments. -->
 
-<!-- For a user-visible change, update the Unreleased section in CHANGELOG.md. -->
+<!-- Release notes use this PR's title. Make it meaningful to someone updating the app. -->
