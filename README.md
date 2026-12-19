@@ -132,9 +132,23 @@ The installable debug APK is in `app/build/outputs/apk/debug/`. The local releas
 
 ## GitHub Actions and releases
 
-[Android CI](.github/workflows/android.yml) runs on pull requests, pushes to main, manual runs and version tags. It tests, lints, builds both APKs and uploads reports and artifacts. Pull requests have read-only repository access and receive no release credentials.
+[Android CI](.github/workflows/android.yml) tests, lints and builds both APKs on pull requests and pushes to `main`. Merging a PR leaves the published version unchanged. PR builds have read-only access and receive no signing credentials.
 
-The `release` environment accepts only version tags matching `v*`. Maintainers must add these environment secrets before tagging a release. Forks need their own environment and signing key.
+To publish, open [Actions → Release](https://github.com/himanshujain112/skytaps/actions/workflows/release.yml), select **Run workflow** on **main**, choose a bump and run it. **Patch** is the default. Check **Preview only** to see the next tag in the run summary without creating it.
+
+| Bump from `v0.1.0` | Result |
+| --- | --- |
+| Patch | `v0.1.1` |
+| Minor | `v0.2.0` |
+| Major | `v1.0.0` |
+
+The [Release workflow](.github/workflows/release.yml) tags the selected commit and starts Android CI on that tag. The tag supplies the app version. The Android workflow run number plus one supplies the version code for updates. After checks pass, CI signs the APK and verifies its certificate, version and uploaded files. It publishes the APK, SHA-256 checksum and [generated changelog](CHANGELOG.md) together. The Release run links to the build and waits for publication.
+
+If the build fails before a draft exists, retry the same bump on the same commit to reuse the tag. If a draft exists, check its assets and the failed step before publishing. Pushing a version tag manually still produces a draft for review.
+
+### Signing setup for forks
+
+Use your own key and keep an encrypted offline backup. Restrict the `release` environment to tags matching `v*`. Add the public signing certificate's lowercase SHA-256 digest without separators as the environment **variable** `RELEASE_CERT_SHA256`. Update [the verification instructions](SECURITY.md#verify-a-release) to match. Add these environment **secrets**.
 
 | Secret | Value |
 | --- | --- |
@@ -142,8 +156,6 @@ The `release` environment accepts only version tags matching `v*`. Maintainers m
 | `KEYSTORE_PASSWORD` | Keystore password |
 | `KEY_ALIAS` | Signing key alias |
 | `KEY_PASSWORD` | Private key password |
-
-Keep a secure backup of the signing key. A tag like `v0.1.0` supplies the version name. The workflow run number plus one supplies the version code. After checks pass, a separate job signs and verifies the APK, calculates its SHA-256 checksum and creates a **draft** GitHub release. Publication is manual.
 
 Before considering Play distribution, review [Google Play’s AccessibilityService policy](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en) on autonomous planning and execution.
 

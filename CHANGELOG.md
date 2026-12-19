@@ -1,8 +1,6 @@
 # Skytaps changelog
 
-This log covers user-visible changes on `main`. See [GitHub Releases](https://github.com/himanshujain112/skytaps/releases) for signed APKs, checksums and source archives.
-
-## Unreleased
+See the [latest changelog](https://github.com/himanshujain112/skytaps/releases/latest) or [browse all releases](https://github.com/himanshujain112/skytaps/releases). For versions after 0.1.0, GitHub generates notes from merged pull requests. Each release includes a downloadable `CHANGELOG.md` alongside the signed APK and checksum.
 
 ## [0.1.0](https://github.com/himanshujain112/skytaps/releases/tag/v0.1.0)
 

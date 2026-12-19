@@ -20,7 +20,7 @@ The release build is unsigned. You don't need signing credentials to contribute.
 
 All changes to `main`, including maintainer changes, go through a pull request. Update your branch from `main` and wait for **Test, lint and build** to pass. The release signing job runs only for version tags. Direct pushes, force pushes and deletion of `main` are blocked.
 
-For user-visible changes, add a brief entry under **Unreleased** in the [changelog](CHANGELOG.md). Describe what people can now do and mention any changes to permissions, costs or supported Android versions.
+The [changelog](CHANGELOG.md) for each release uses merged PR titles and [label categories](.github/release.yml). Write a title that describes what users can now do. Mention any changes to permissions, costs or supported Android versions in the description.
 
 ## Check the behavior
 
