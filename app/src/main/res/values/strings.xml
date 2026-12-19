@@ -1,4 +1,42 @@
 <resources>
     <string name="app_name">Skytaps</string>
     <string name="service_description">Skytaps reads controls, navigates, taps and types in other apps. Connected tasks share visible labels with the chosen provider. With image sharing turned on, live sessions also send screen images. Tap Nimbus to stop.</string>
+    <!-- MobileRun Portal, AGPL-3.0-or-later. Adapted for Skytaps on 2026-12-19. See NOTICE.md. -->
+    <string name="skydive_card_title">ChatGPT Skydive</string>
+    <string name="skydive_sign_in">Sign in with ChatGPT</string>
+    <string name="skydive_signing_in">Continue in your browser…</string>
+    <string name="skydive_checking">Checking sign-in…</string>
+    <string name="skydive_signed_in_toast">Signed in with ChatGPT</string>
+    <string name="skydive_stop">Stop</string>
+    <string name="skydive_connecting">Connecting…</string>
+    <string name="skydive_listening">Listening</string>
+    <string name="skydive_muted">Microphone off</string>
+    <string name="skydive_options">Skydive options</string>
+    <string name="skydive_effort_title">How hard ChatGPT thinks</string>
+    <string name="skydive_effort_low">Fast</string>
+    <string name="skydive_effort_medium">Balanced</string>
+    <string name="skydive_effort_high">Thorough</string>
+    <string name="skydive_speaking_title">While ChatGPT speaks</string>
+    <string name="skydive_speaking_pause">Pause the microphone</string>
+    <string name="skydive_speaking_listen">Keep listening</string>
+    <string name="skydive_speaking_hint">Keep listening lets you interrupt ChatGPT. It relies on your phone\'s echo cancellation, so on some phones ChatGPT may hear its own voice.</string>
+    <string name="skydive_sign_out">Sign out</string>
+    <string name="skydive_close">Close</string>
+    <string name="skydive_mute">Turn microphone off</string>
+    <string name="skydive_unmute">Turn microphone on</string>
+    <string name="skydive_type">Type to ChatGPT</string>
+    <string name="skydive_say_hint">Tell ChatGPT what to do</string>
+    <string name="skydive_say_send">Send</string>
+    <string name="skydive_say_busy">ChatGPT is still receiving your last message</string>
+    <string name="skydive_channel">ChatGPT Skydive</string>
+    <string name="skydive_notification_title">ChatGPT is using your phone</string>
+    <string name="skydive_tile">Skydive</string>
+    <string name="skydive_no_access">This ChatGPT account doesn\'t have Skydive yet.</string>
+    <string name="skydive_error_sign_in_first">Sign in with ChatGPT in Skytaps first</string>
+    <string name="skydive_error_accessibility">Turn on Skytaps Accessibility to use Skydive</string>
+    <string name="skydive_error_microphone">Skydive needs the microphone to hear you</string>
+    <string name="skydive_error_generic">Skydive couldn\'t start</string>
+    <string name="skydive_error_connection">Lost the connection to ChatGPT</string>
+    <string name="skydive_error_share_stopped">Screen sharing stopped</string>
+    <string name="skydive_error_time_limit">Skydive stopped after 30 minutes</string>
 </resources>

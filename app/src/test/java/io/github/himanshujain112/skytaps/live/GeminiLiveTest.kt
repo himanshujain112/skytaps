@@ -50,7 +50,12 @@ class GeminiLiveTest {
             val tool = setup.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations").getJSONObject(0)
             assertEquals("phone", tool.getString("name"))
             assertTrue(tool.getJSONObject("parametersJsonSchema").has("properties"))
-            assertEquals("NON_BLOCKING", tool.getString("behavior"))
+            assertEquals("BLOCKING", tool.getString("behavior"))
+            assertEquals("en-IN", setup.getJSONObject("generationConfig").getJSONObject("speechConfig").getString("languageCode"))
+            assertTrue(setup.getJSONObject("contextWindowCompression").has("slidingWindow"))
+            assertFalse(setup.getJSONObject("sessionResumption").has("handle"))
+            assertEquals(0, setup.getJSONObject("inputAudioTranscription").length())
+            assertTrue(PhoneTool.instructions.contains("Always speak English"))
             assertFalse(events.ready.isCompleted)
             socket.receive("""{"setupComplete":{}}""")
             val inputs = List(3) { socket.sent.receive().getJSONObject("realtimeInput") }
@@ -96,6 +101,30 @@ class GeminiLiveTest {
         assertEquals("Done", events.replies.receive())
     }
 
+    @Test fun anEarlyToolDoesNotSplitTheUsersCameraSentence() = session {
+        socket.receive("""{"voiceActivity":{"type":"ACTIVITY_START"}}""")
+        socket.content("""{"inputTranscription":{"text":"open camera"}}""")
+        assertEquals("open camera" to false, events.heard.receive())
+        socket.receive("""{"toolCall":{"functionCalls":[{"id":"1","name":"phone","args":{"action":"observe"}}]}}""")
+        socket.result()
+        socket.content("""{"inputTranscription":{"text":" take photo and then delete it"}}""")
+        val complete = "open camera take photo and then delete it"
+        assertEquals(complete to false, events.heard.receive())
+        socket.receive("""{"voiceActivity":{"type":"ACTIVITY_END"}}""")
+        assertEquals(complete to true, events.heard.receive())
+    }
+
+    @Test fun interruptionClearsPriorWordsAndReturnsStructuredEvidence() = session {
+        socket.content("""{"inputTranscription":{"text":"open"}}""")
+        assertEquals("open" to false, events.heard.receive())
+        socket.content("""{"interrupted":true}""")
+        socket.content("""{"inputTranscription":{"text":"go back","finished":true}}""")
+        assertEquals("go back" to true, events.heard.receive())
+        events.action = { """{"completed":true}""" }
+        socket.receive("""{"toolCall":{"functionCalls":[{"id":"b","name":"phone","args":{"action":"back"}}]}}""")
+        assertTrue(socket.result().getJSONObject("response").getJSONObject("result").getBoolean("completed"))
+    }
+
     @Test fun handlesStopAndCancelsRunningAndQueuedCallsDuringApproval() = session {
         val cancelled = CompletableDeferred<Unit>()
         events.action = { args ->
@@ -135,6 +164,106 @@ class GeminiLiveTest {
         assertEquals("x", socket.result().getString("id"))
         repeat(2) { assertTrue(socket.result().getJSONObject("response").has("error")) }
         assertTrue(events.actions.tryReceive().isFailure)
+    }
+
+    @Test fun duplexKeepsUserSpeechSeparateFromConcurrentModelAudio() = runBlocking {
+        withTimeout(4_000) {
+            val engine = GeminiLive("test-key", duplex = true)
+            val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                engine.stream(socket, flow { emit(byteArrayOf(0, 0)); awaitCancellation() }, emptyFlow(), events)
+            }
+            val setup = socket.sent.receive()
+            assertEquals("interaction.create", setup.getString("event_type"))
+            assertEquals("gemini-live-duplex-1", setup.getString("model"))
+            assertFalse(setup.getBoolean("store"))
+            assertEquals("https://generativelanguage.googleapis.com/v1beta/interactions/live", socket.request().url.toString())
+            socket.receive("""{"event_type":"interaction.created","interaction_id":"test-session"}""")
+            events.ready.await()
+            assertEquals("input.audio.append", socket.sent.receive().getString("event_type"))
+            socket.receive("""{"event_type":"output.transcript.start","transcript_id":"a","source":"user"}""")
+            socket.receive("""{"event_type":"output.transcript.delta","transcript_id":"a","text":"Open"}""")
+            socket.receive("""{"event_type":"output.audio.append","data":"AAA="}""")
+            socket.receive("""{"event_type":"output.transcript.delta","transcript_id":"a","text":" Chrome"}""")
+            socket.receive("""{"event_type":"output.transcript.stop","transcript_id":"a"}""")
+            assertEquals("Open" to false, events.heard.receive())
+            assertEquals("Open Chrome" to false, events.heard.receive())
+            assertEquals("Open Chrome" to true, events.heard.receive())
+            socket.receive("""{"event_type":"function_call","name":"phone","call_id":"tool-1","arguments":{"action":"observe"}}""")
+            assertEquals("observe", events.actions.receive())
+            val result = socket.sent.receive()
+            assertEquals("function_result", result.getString("event_type"))
+            assertEquals("tool-1", result.getString("call_id"))
+            job.cancelAndJoin()
+            assertEquals("interaction.cancel", socket.sent.receive().getString("event_type"))
+        }
+        Unit
+    }
+
+    @Test fun handlesRotationWithOneMicrophoneAndNoReplayedAction() = runBlocking {
+        withTimeout(4_000) {
+            var opens = 0
+            val job = start(flow { opens++; awaitCancellation() }, emptyFlow())
+            socket.sent.receive()
+            socket.receive("""{"setupComplete":{}}""")
+            events.ready.await()
+            val first = """{"toolCall":{"functionCalls":[{"id":"1","name":"phone","args":{"action":"tap"}}]}}"""
+            socket.receive(first)
+            assertEquals("tap", events.actions.receive())
+            socket.result()
+            socket.receive("""{"sessionResumptionUpdate":{"resumable":true,"newHandle":"ephemeral"}}""")
+            socket.receive("""{"goAway":{"timeLeft":"60s"}}""")
+            val next = socket.sent.receive().getJSONObject("setup")
+            assertEquals("ephemeral", next.getJSONObject("sessionResumption").getString("handle"))
+            events.interrupt.await()
+            socket.receive("""{"setupComplete":{}}""")
+            socket.receive(first)
+            socket.receive("""{"toolCall":{"functionCalls":[{"id":"2","name":"phone","args":{"action":"observe"}}]}}""")
+            assertEquals("observe", events.actions.receive())
+            assertEquals(1, opens)
+            job.cancelAndJoin()
+        }
+        Unit
+    }
+
+    @Test fun quotaInside1011DoesNotRetryOrExposeProviderDetails() {
+        val codes = mutableListOf<Int?>()
+        val engine = GeminiLive("key") { codes.add(it) }
+        val error = assertThrows(UserNotice::class.java) {
+            runBlocking {
+                launch { socket.listener.onClosing(socket, 1011, "RESOURCE_EXHAUSTED account-private") }
+                withTimeout(2_000) { engine.stream(socket, emptyFlow(), emptyFlow(), events) }
+            }
+        }
+        assertTrue(error.message.orEmpty().contains("quota"))
+        assertFalse(error.message.orEmpty().contains("account-private"))
+        assertEquals(listOf(429), codes)
+    }
+
+    @Test fun transientFailureCanRetryOnceBeforeStartingAudio() = runBlocking {
+        withTimeout(4_000) {
+            val job = start(flow { awaitCancellation() }, emptyFlow())
+            assertTrue(socket.sent.receive().has("setup"))
+            socket.listener.onClosing(socket, 1011, "unavailable")
+            assertTrue(socket.sent.receive().has("setup"))
+            assertFalse(events.ready.isCompleted)
+            socket.receive("""{"setupComplete":{}}""")
+            events.ready.await()
+            job.cancelAndJoin()
+        }
+        Unit
+    }
+
+    @Test fun connectionDiagnosticsOnlyExposeTheStatusCode() {
+        val codes = mutableListOf<Int?>()
+        val engine = GeminiLive("test-key") { codes.add(it) }
+        assertThrows(UserNotice::class.java) {
+            runBlocking {
+                launch { socket.listener.onClosing(socket, 1007, "never log this") }
+                engine.stream(socket, emptyFlow(), emptyFlow(), events)
+            }
+        }
+        assertEquals(listOf(1007), codes)
+        assertFalse(events.ready.isCompleted)
     }
 
     @Test fun cancellationDuringSetupDoesNotStartCapture() = runBlocking {

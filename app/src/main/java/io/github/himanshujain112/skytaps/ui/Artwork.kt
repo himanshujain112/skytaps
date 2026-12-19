@@ -10,12 +10,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import io.github.himanshujain112.skytaps.R
 import kotlin.math.min
 
 // All artwork is drawn in device-independent coordinates. Scale it as one scene.
 @Composable
 fun WelcomeArt(modifier: Modifier) {
+    val nimbus = painterResource(R.drawable.mark)
     Canvas(modifier.clip(RoundedCornerShape(34.dp)).background(Brush.linearGradient(
         listOf(Color(0xFFE4E5FF), Color(0xFFECEAFF), Color(0xFFDAF5FA))
     ))) {
@@ -62,9 +65,10 @@ fun WelcomeArt(modifier: Modifier) {
                 }
                 drawPath(pointer, Color.White, style = Stroke(9f, join = StrokeJoin.Round))
                 drawPath(pointer, Ink)
-                sparkle(72f, 177f, 15f, Purple)
-                sparkle(57f, 198f, 6f, Purple)
-                sparkle(301f, 125f, 9f, Color(0xFF6A69DB))
+                translate(2f, 103f) {
+                    with(nimbus) { draw(Size(154f, 154f)) }
+                }
+                drawCircle(Color(0xFF6A69DB), 5f, Offset(301f, 125f))
                 drawCircle(Color(0xFF62DCCA), 4f, Offset(104f, 29f))
                 drawCircle(Color(0xFFAEA6FE), 5f, Offset(305f, 206f))
             }
@@ -75,11 +79,4 @@ fun WelcomeArt(modifier: Modifier) {
 private fun DrawScope.card(x: Float, y: Float, w: Float, h: Float, r: Float, color: Color, shadow: Boolean = true) {
     if (shadow) drawRoundRect(Color(0x176051A3), Offset(x, y+6f), Size(w, h), CornerRadius(r))
     drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(r))
-}
-
-private fun DrawScope.sparkle(x: Float, y: Float, r: Float, color: Color) {
-    drawPath(Path().apply {
-        moveTo(x, y-r); quadraticTo(x, y, x+r, y); quadraticTo(x, y, x, y+r)
-        quadraticTo(x, y, x-r, y); quadraticTo(x, y, x, y-r); close()
-    }, color)
 }

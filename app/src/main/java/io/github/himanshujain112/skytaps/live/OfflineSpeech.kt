@@ -13,6 +13,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
+import org.vosk.LibVosk
+import io.github.himanshujain112.skytaps.control.SpeechHints
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -96,21 +98,41 @@ class OfflineSpeech(context: Context) {
         }
     }
 
-    suspend fun run(pcm: Flow<ByteArray>, onReady: () -> Unit, onTranscript: (String, Boolean) -> Unit) =
+    internal suspend fun run(pcm: Flow<ByteArray>, hints: SpeechHints, onReady: () -> Unit, onTranscript: (String, Boolean) -> Unit) =
         withContext(Dispatchers.Default) {
             if (!installed.value) throw UserNotice("Download offline speech in Skytaps first.")
+            // Vosk can print an entire dynamic vocabulary at its default log level.
+            LibVosk.vosk_set_log_level(-2)
             Model(folder.path).use { model ->
                 Recognizer(model, SAMPLE_RATE.toFloat()).use { decoder ->
-                    withContext(Dispatchers.Main) { onReady() }
-                    var partial = ""
-                    pcm.collect { block ->
-                        currentCoroutineContext().ensureActive()
-                        val final = decoder.acceptWaveForm(block, block.size)
-                        val text = if (final) JSONObject(decoder.result).optString("text")
-                            else JSONObject(decoder.partialResult).optString("partial")
-                        if (final || text != partial) {
-                            partial = if (final) "" else text
-                            withContext(Dispatchers.Main) { onTranscript(text, final) }
+                    decoder.setMaxAlternatives(6)
+                    decoder.setEndpointerDelays(5f, 0.36f, 18f)
+                    Recognizer(model, SAMPLE_RATE.toFloat(), hints.grammar).use { command ->
+                        // Both decoders see the same samples. Only the open decoder sets the boundary.
+                        command.setWords(true)
+                        command.setEndpointerDelays(30f, 25f, 30f)
+                        withContext(Dispatchers.Main) { onReady() }
+                        var partial = ""
+                        pcm.collect { block ->
+                            currentCoroutineContext().ensureActive()
+                            command.acceptWaveForm(block, block.size)
+                            val final = decoder.acceptWaveForm(block, block.size)
+                            val text = if (final) {
+                                val result = JSONObject(decoder.result)
+                                val free = result.optJSONArray("alternatives")?.let { choices ->
+                                    List(choices.length()) { choices.getJSONObject(it).optString("text") }
+                                        .filter(String::isNotBlank)
+                                }.orEmpty().ifEmpty { listOf(result.optString("text")) }
+                                val candidate = JSONObject(command.finalResult)
+                                val words = candidate.optJSONArray("result")
+                                val score = if (words == null || words.length() == 0) 0.0
+                                    else (0 until words.length()).map { words.getJSONObject(it).optDouble("conf", 0.0) }.average()
+                                hints.choose(free, candidate.optString("text"), score)
+                            } else JSONObject(decoder.partialResult).optString("partial")
+                            if (final || text != partial) {
+                                partial = if (final) "" else text
+                                withContext(Dispatchers.Main) { onTranscript(text, final) }
+                            }
                         }
                     }
                 }

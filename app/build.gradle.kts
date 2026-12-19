@@ -22,6 +22,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    packaging {
+        jniLibs {
+            // Phonon needs only MediaPipe's arm64 audio library; other phones use the system voice.
+            excludes += setOf(
+                "**/libmediapipe_tasks_jni.so",
+                "**/armeabi-v7a/libmediapipe_tasks_audio_jni.so",
+                "**/x86/libmediapipe_tasks_audio_jni.so",
+                "**/x86_64/libmediapipe_tasks_audio_jni.so",
+            )
+        }
+    }
 }
 
 dependencies {
@@ -35,6 +46,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.alphacephei:vosk-android:0.3.75")
+    implementation("io.github.webrtc-sdk:android:137.7151.05")
+    implementation("com.google.mediapipe:tasks-audio:1.4.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }

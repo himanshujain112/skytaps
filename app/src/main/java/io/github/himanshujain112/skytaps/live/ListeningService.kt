@@ -18,14 +18,17 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.OpenAiVoice
+import io.github.himanshujain112.skytaps.GeminiVoice
 import io.github.himanshujain112.skytaps.control.frames
 import org.json.JSONObject
 import io.github.himanshujain112.skytaps.R
 import io.github.himanshujain112.skytaps.Skytaps
+import io.github.himanshujain112.skytaps.voiceTrace
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import io.github.himanshujain112.skytaps.control.PhoneService
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.channels.BufferOverflow
 
 /** Only a visible activity may initiate a session. Nothing resumes it automatically. */
 class ListeningService : Service() {
@@ -41,10 +44,13 @@ class ListeningService : Service() {
         }
 
         fun stop() { running?.finishSession() }
+        fun pause() { running?.setPaused(true) }
+        fun resume() { running?.setPaused(false) }
     }
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val turns = VoiceTurns()
+    private val paused = MutableStateFlow(false)
     private var buffered = ""
     private var submit: Job? = null
 
@@ -56,10 +62,16 @@ class ListeningService : Service() {
             return START_NOT_STICKY
         }
         if (running != null) return START_NOT_STICKY
+        if (io.github.himanshujain112.skytaps.skydive.SkydiveState.running) {
+            Toast.makeText(this, "Stop Skydive before starting a new session.", Toast.LENGTH_SHORT).show()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val app = application as Skytaps
         val phone = PhoneService.current.value
         val provider = app.planner.selected.value
-        val cloud = provider.liveCloud
+        voiceTrace("session starting $provider")
+        val cloud = provider.streamsAudio
         val images = app.planner.images.value
         try {
             check(phone != null && getSystemService(PowerManager::class.java).isInteractive &&
@@ -88,31 +100,63 @@ class ListeningService : Service() {
         }
         running = this
         started.value = true
-        phone.preparingLive()
         scope.launch {
-            val ready = { phone.listening("") }
-            val transcript = { text: String, final: Boolean -> hear(phone, text, final) }
-            try {
-                if (cloud) converse(app, phone, provider, images)
-                else app.speech.run(microphone(), ready, transcript)
-                finishSession("Listening ended.")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: UserNotice) {
-                finishSession(e.message)
-            } catch (_: LinkageError) {
-                finishSession("Offline speech isn't supported on this device.")
-            } catch (_: Exception) {
-                finishSession("Live listening stopped. Check microphone access and try again.")
+            paused.collectLatest { isPaused ->
+                if (isPaused) return@collectLatest
+                phone.preparingLive()
+                listen(app, phone, provider, images, cloud)
             }
         }
         return START_NOT_STICKY
     }
 
-    private suspend fun converse(app: Skytaps, service: PhoneService, provider: Provider, images: Boolean) =
+    private fun setPaused(value: Boolean) {
+        if (paused.value == value) return
+        val phone = PhoneService.current.value ?: return finishSession()
+        if (!value && getSystemService(KeyguardManager::class.java).isKeyguardLocked) return finishSession()
+        submit?.cancel()
+        buffered = ""
+        paused.value = value
+        if (value) phone.pauseLive()
+        voiceTrace(if (value) "session paused" else "session restarted")
+    }
+
+    private suspend fun listen(app: Skytaps, phone: PhoneService, provider: Provider, images: Boolean, cloud: Boolean) {
+        val ready = { voiceTrace("local decoder ready"); phone.listening("") }
+        val transcript = { text: String, final: Boolean -> hear(phone, text, final) }
+        try {
+            // Keep a short, memory-only lead-in while the model loads or the socket connects.
+            val rate = if (provider == Provider.OPENAI) 24_000 else SAMPLE_RATE
+            coroutineScope {
+                val audio = microphone(rate, duplex = cloud)
+                    .buffer(if (cloud) 100 else 50, BufferOverflow.DROP_OLDEST).produceIn(this)
+                try {
+                    if (cloud) converse(app, phone, provider, images, audio.receiveAsFlow())
+                    else app.speech.run(audio.receiveAsFlow(), phone.speechHints(), ready, transcript)
+                } finally {
+                    audio.cancel()
+                }
+            }
+            finishSession("Listening ended.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: UserNotice) {
+            voiceTrace("session stopped by provider or microphone")
+            finishSession(e.message)
+        } catch (_: LinkageError) {
+            finishSession("Offline speech isn't supported on this device.")
+        } catch (e: Exception) {
+            voiceTrace("session error ${e.javaClass.simpleName}")
+            finishSession("Live listening stopped. Check microphone access and try again.")
+        }
+    }
+
+    private suspend fun converse(app: Skytaps, service: PhoneService, provider: Provider, images: Boolean, audio: Flow<ByteArray>) =
         coroutineScope {
             val engine = when (provider) {
-                Provider.GEMINI -> GeminiLive(app.gemini.apiKey())
+                Provider.GEMINI -> GeminiLive(app.gemini.apiKey(), app.planner.geminiVoice.value == GeminiVoice.DUPLEX) { code ->
+                    voiceTrace("Gemini connection closed ${code ?: "transport"}")
+                }
                 Provider.OPENAI -> when (app.planner.openAiVoice.value) {
                     OpenAiVoice.REALTIME -> OpenAiRealtime(app.chat.apiKey())
                     OpenAiVoice.LIVE -> GptLive(app.chat.apiKey())
@@ -121,15 +165,39 @@ class ListeningService : Service() {
             }
             val playback = VoicePlayback(this)
             val events = object : RealtimeEvents {
-                override fun ready() = service.listening("")
-                override fun reply(text: String) = service.answer(text)
-                override fun playback(pcm: ByteArray) = playback.submit(pcm)
+                private var answering = false
+                override fun ready() {
+                    voiceTrace("voice connection ready")
+                    service.listening("")
+                }
+                override fun reconnecting() {
+                    interrupt()
+                    voiceTrace("voice session reconnecting")
+                    service.listening("Reconnecting…")
+                }
+                override fun resumed() {
+                    voiceTrace("voice session resumed")
+                    service.listening("Reconnected. Listening…")
+                }
+                override fun turnComplete() = service.responseEnded()
+                override fun speechStarted() = service.speechStarted()
+                override fun reply(text: String) {
+                    if (!answering) voiceTrace("assistant speaking")
+                    answering = true
+                    service.answer(text)
+                }
+                override fun playback(pcm: ByteArray) {
+                    if (provider != Provider.GEMINI || app.planner.geminiSpeak.value && !service.awaitingAction)
+                        playback.submit(pcm)
+                }
                 override fun interrupt() {
+                    voiceTrace("provider interruption")
                     playback.interrupt()
-                    service.interruptTools()
+                    if (!service.confirmingPhoto) service.interruptTools()
                 }
 
                 override fun heard(text: String, final: Boolean) {
+                    answering = false
                     when (turns.accept(text, final)) {
                         VoiceTurns.Event.End -> finishSession()
                         VoiceTurns.Event.Cancel -> {
@@ -143,16 +211,15 @@ class ListeningService : Service() {
 
                 override suspend fun phone(arguments: JSONObject) = service.tool(arguments)
             }
-            val rate = if (provider == Provider.GEMINI) SAMPLE_RATE else 24_000
             try {
-                engine.run(microphone(rate, duplex = true), if (images) service.frames() else emptyFlow(), events)
+                engine.run(audio, if (images) service.frames() else emptyFlow(), events)
             } finally {
                 playback.close()
             }
         }
 
     private fun hear(phone: PhoneService, text: String, final: Boolean) {
-        if (running !== this) return
+        if (running !== this || paused.value) return
         when (val event = turns.accept(text, final)) {
             VoiceTurns.Event.End -> finishSession()
             VoiceTurns.Event.Cancel -> {
@@ -166,6 +233,7 @@ class ListeningService : Service() {
                 if (event.text.isNotBlank() && buffered.isNotEmpty()) schedule(phone, 1200)
             }
             is VoiceTurns.Event.Command -> {
+                voiceTrace("local final")
                 buffered = listOf(buffered, event.text).filter { it.isNotBlank() }.joinToString(" ")
                 if (buffered.length > 600) {
                     submit?.cancel()
@@ -173,7 +241,12 @@ class ListeningService : Service() {
                     phone.listening("Try a shorter command.")
                 } else {
                     phone.listening(buffered)
-                    schedule(phone, 380)
+                    val delay = when {
+                        buffered.endsWith(" and", true) || buffered.endsWith(" then", true) -> 850L
+                        buffered.contains("search ", true) || buffered.endsWith("new tab", true) -> 380L
+                        else -> 100L
+                    }
+                    schedule(phone, delay)
                 }
             }
         }
@@ -209,6 +282,7 @@ class ListeningService : Service() {
                 }
             }
             recorder.startRecording()
+            voiceTrace("mic started at $rate")
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING)
                 throw UserNotice("Couldn't start the microphone.")
             val data = ByteArray(rate * 2 * (if (duplex) 30 else 60) / 1000)
@@ -229,6 +303,7 @@ class ListeningService : Service() {
 
     private fun finishSession(message: String? = null) {
         if (running === this) {
+            voiceTrace("session ended")
             running = null
             started.value = false
             scope.cancel()

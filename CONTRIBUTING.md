@@ -30,4 +30,4 @@ For changes to controls, check that ordinary navigation runs without a prompt. U
 
 In your pull request, explain what changed, link any related issue and list the checks you ran or skipped. Keep credentials, private screen content and raw logs out of reports, attachments and commits.
 
-Contributions are licensed under the [MIT License](LICENSE).
+Contributions follow the license of the code they change. Independent Skytaps code remains available under [MIT](app/src/main/assets/licenses/MIT.txt). The MobileRun-derived integration and the combined app use [AGPL-3.0-or-later](LICENSE). Preserve upstream notices and document modifications with their dates. See [licensing and source](NOTICE.md).

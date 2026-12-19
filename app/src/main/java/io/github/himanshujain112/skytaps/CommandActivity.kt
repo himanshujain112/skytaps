@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import io.github.himanshujain112.skytaps.control.SpeechHints
 import io.github.himanshujain112.skytaps.control.PhoneService
 import io.github.himanshujain112.skytaps.ui.*
 
@@ -79,7 +82,6 @@ class CommandActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             Body(when (provider) {
                 Provider.LOCAL -> "Try “Open Clock”, “Go back”, “Scroll down” or “Tap Alarm”."
-                Provider.CHATGPT -> "Using ChatGPT plan. Tasks can share visible screen labels with OpenAI."
                 Provider.OPENAI -> "Using the OpenAI API. Tasks can share visible screen labels with OpenAI."
                 Provider.GEMINI -> "Using Gemini. Tasks can share visible screen labels with Google."
             })
@@ -124,14 +126,16 @@ class CommandActivity : ComponentActivity() {
         error = null
         listening = true
         try {
-            val recognizer = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+            val onDevice = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+            val recognizer = if (Build.VERSION.SDK_INT >= 31 && onDevice)
                 SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             else SpeechRecognizer.createSpeechRecognizer(this)
             speech = recognizer
+            var hints = SpeechHints(emptyList())
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onResults(results: Bundle) {
                     if (speech !== recognizer) return
-                    val text = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    val text = hints.draft(results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty())
                     if (text.isNullOrBlank()) error = "No speech detected. Try again." else draft = text.take(600)
                     stopVoice()
                 }
@@ -148,8 +152,23 @@ class CommandActivity : ComponentActivity() {
                 override fun onPartialResults(partialResults: Bundle?) = Unit
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
-            recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+            lifecycleScope.launch {
+                hints = PhoneService.current.value?.speechHints() ?: hints
+                if (speech !== recognizer) return@launch
+                val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, hints.phrases(onDevice))
+                    request.putExtra(RecognizerIntent.EXTRA_ENABLE_BIASING_DEVICE_CONTEXT, true)
+                }
+                try {
+                    recognizer.startListening(request)
+                } catch (_: RuntimeException) {
+                    stopVoice()
+                    error = "Speech input is unavailable. You can type instead."
+                }
+            }
         } catch (_: RuntimeException) {
             stopVoice()
             error = "Speech input is unavailable. You can type instead."

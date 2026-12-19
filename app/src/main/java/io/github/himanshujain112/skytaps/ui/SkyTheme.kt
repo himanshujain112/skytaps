@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -52,7 +53,8 @@ fun Brand() {
             Image(painterResource(R.drawable.mark), null, Modifier.requiredSize(48.dp))
         }
         Spacer(Modifier.width(10.dp))
-        Text("Skytaps", color = Ink, fontSize = 22.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.Bold)
+        Text("Skytaps", color = Ink, autoSize = TextAutoSize.StepBased(12.sp, 22.sp), maxLines = 1,
+            letterSpacing = (-0.8).sp, fontWeight = FontWeight.Bold)
     }
 }
 

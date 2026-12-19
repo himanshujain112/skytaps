@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -15,14 +14,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.ui.platform.LocalUriHandler
-import io.github.himanshujain112.skytaps.Provider
-import io.github.himanshujain112.skytaps.OpenAiVoice
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.himanshujain112.skytaps.GeminiVision
+import io.github.himanshujain112.skytaps.Mode
+import io.github.himanshujain112.skytaps.Provider
 import io.github.himanshujain112.skytaps.R
 
 class Access(
@@ -31,21 +29,30 @@ class Access(
 )
 
 class Connection(
-    val account: String?, val gemini: Boolean, val openAi: Boolean, val provider: Provider,
-    val voice: OpenAiVoice, val setVoice: (OpenAiVoice) -> Unit,
+    val mode: Mode, val pickMode: () -> Unit,
+    val account: String?, val gemini: Boolean, val openAi: Boolean, val checking: Boolean,
+    val speak: Boolean, val setSpeak: (Boolean) -> Unit,
+    val vision: GeminiVision, val setVision: (GeminiVision) -> Unit,
     val images: Boolean, val shareImages: (Boolean) -> Unit,
-    val select: (Provider) -> Unit, val key: (Provider, String) -> Unit, val busy: Boolean, val message: String?,
+    val key: (Provider, String) -> Unit, val busy: Boolean, val message: String?,
     val signIn: () -> Unit, val cancel: () -> Unit, val signOut: () -> Unit,
-    val usage: () -> Unit
-)
+    val disconnectPreviousLogin: (() -> Unit)?
+) {
+    val provider get() = mode.provider
+    val configured get() = when (provider) {
+        Provider.LOCAL -> true
+        Provider.OPENAI -> openAi
+        Provider.GEMINI -> gemini
+    }
+}
 
 @Composable
-fun Onboarding(access: Access, connection: Connection, finish: () -> Unit) {
+fun Onboarding(access: Access, connection: Connection, choose: (Mode) -> Unit, finish: () -> Unit) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     fun back() { connection.cancel(); page-- }
     BackHandler(page > 0) { back() }
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth().height(80.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(horizontal = if (page == 2) 20.dp else 24.dp)) {
+        Row(Modifier.fillMaxWidth().height(if (page == 2) 60.dp else 80.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page == 0) Brand() else {
                 IconButton(onClick = ::back) { Glyph(R.drawable.ic_back, Ink, label = "Back") }
                 Text("Setup", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
@@ -80,24 +87,15 @@ fun Onboarding(access: Access, connection: Connection, finish: () -> Unit) {
                         Spacer(Modifier.height(28.dp))
                         Permissions(access, details = true)
                         Spacer(Modifier.height(24.dp))
-                        Hint(R.drawable.ic_shield, "You can turn off either permission in Android settings. Sharing screen images is optional and starts off.")
+                        Hint(R.drawable.ic_shield, "You can turn off either permission in Android settings. Screen sharing is off by default.")
                     }
                     else -> {
-                        Spacer(Modifier.height(34.dp))
-                        Box(Modifier.size(74.dp).background(Violet, RoundedCornerShape(24.dp)), Alignment.Center) {
-                            Glyph(R.drawable.ic_spark, Color.White, 38)
-                        }
-                        Spacer(Modifier.height(28.dp))
-                        Heading("Ready to start")
-                        Spacer(Modifier.height(12.dp))
-                        Body("Use local commands, sign in with ChatGPT or connect an API key for live voice conversations.")
-                        Spacer(Modifier.height(28.dp))
-                        ConnectionCard(connection)
-                        Spacer(Modifier.height(22.dp))
-                        Hint(R.drawable.ic_cursor, "Local commands like “Go home” or “Open Clock” work without signing in.")
+                        Heading("Choose a mode")
+                        Spacer(Modifier.height(14.dp))
+                        ModeChoices(connection, choose)
                     }
                 }
-                Spacer(Modifier.height(18.dp))
+                if (page != 2) Spacer(Modifier.height(18.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -111,10 +109,51 @@ fun Onboarding(access: Access, connection: Connection, finish: () -> Unit) {
                     Text("Set up later")
                 }
             }
-            else -> Primary(if (connection.provider == Provider.LOCAL) "Start with local controls" else "Start Skytaps",
-                !connection.busy, click = finish)
+            else -> FinishSetup(connection, finish)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (page == 2) 8.dp else 20.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FinishSetup(connection: Connection, finish: () -> Unit) {
+    val mode = connection.mode
+    val connected = if (mode == Mode.SKYDIVE) connection.account != null else connection.configured
+    var enterKey by rememberSaveable(mode) { mutableStateOf(false) }
+    when {
+        connection.checking -> Text(stringResource(R.string.skydive_checking), color = Subtle)
+        connected -> Primary("Done", enabled = !connection.busy, click = finish)
+        mode.provider.usesApiKey -> {
+            Primary("Add ${mode.provider.title} API key", icon = null) { enterKey = true }
+            if (enterKey) {
+                val dismiss = { connection.cancel(); enterKey = false }
+                ModalBottomSheet(onDismissRequest = dismiss, containerColor = Color.White) {
+                    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
+                        Text(mode.title, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Body("API charges may apply.")
+                        ApiKey(connection)
+                        if (connection.busy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            TextButton(onClick = dismiss) { Text("Cancel") }
+                        }
+                        connection.message?.let { Text(it, color = Bad) }
+                    }
+                }
+            }
+        }
+        connection.busy -> {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            TextButton(onClick = connection.cancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+        }
+        else -> {
+            connection.message?.let { Text(it, color = Bad, modifier = Modifier.padding(bottom = 8.dp)) }
+            ChatGptSignIn(connection.signIn)
+        }
+    }
+    if (!connected && !connection.busy && !connection.checking) {
+        TextButton(onClick = finish, modifier = Modifier.fillMaxWidth()) { Text("Set up later") }
     }
 }
 
@@ -142,7 +181,7 @@ fun Permissions(access: Access, details: Boolean = false) {
             if (details) "Reads visible controls and performs actions like tapping and scrolling on your behalf." else null)
         HorizontalDivider(color = Edge)
         PermissionRow(R.drawable.ic_mic, "Microphone", access.microphone, access.enableMicrophone,
-            if (details) "Android dictation may use the network. OpenAI and Gemini voice sessions stream audio to your selected provider." else null)
+            if (details) "Android dictation may use the network. Cloud voice sessions stream audio to your provider." else null)
     }
 }
 
@@ -167,107 +206,5 @@ private fun PermissionRow(icon: Int, name: String, active: Boolean, open: () -> 
                     modifier = Modifier.padding(top = 9.dp))
             }
         }
-    }
-}
-
-@Composable
-fun ConnectionCard(connection: Connection) {
-    var tab by rememberSaveable(connection.provider) { mutableStateOf(connection.provider) }
-    val handler = LocalUriHandler.current
-    val key = remember(tab, connection.gemini, connection.openAi) { TextFieldState() }
-    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Provider.entries.forEach { item ->
-            val selected = item == tab
-            Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp),
-                color = if (selected) Purple else Color.White,
-                enabled = !connection.busy,
-                onClick = { tab = item }) {
-                Box(Modifier.heightIn(min = 46.dp), Alignment.Center) {
-                    Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        color = if (selected) Color.White else Ink)
-                }
-            }
-        }
-    }
-    Panel {
-        Spacer(Modifier.height(12.dp))
-        val selected = tab == connection.provider
-        Text(when (tab) {
-            Provider.LOCAL -> "Local controls"
-            Provider.GEMINI -> "Gemini Live"
-            Provider.OPENAI -> "OpenAI API"
-            Provider.CHATGPT -> if (selected) "Using ChatGPT plan" else "ChatGPT"
-        }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Spacer(Modifier.height(9.dp))
-        when (tab) {
-            Provider.LOCAL -> Body("Open apps, tap named controls and scroll. Live speech runs on your phone using the English speech model.")
-            Provider.CHATGPT -> {
-                Body("Speech is recognized locally. Your plan covers eligible requests with the command and screen labels. For spoken replies, use the OpenAI tab.")
-                if (connection.account != null) {
-                    Text(connection.account, modifier = Modifier.padding(top = 10.dp), color = Ink)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = connection.usage) { Text("Manage usage") }
-                        TextButton(onClick = connection.signOut, enabled = !connection.busy) { Text("Sign out") }
-                    }
-                } else if (!connection.busy) {
-                    Spacer(Modifier.height(14.dp))
-                    Primary("Continue with ChatGPT", icon = null, click = connection.signIn)
-                }
-            }
-            Provider.OPENAI, Provider.GEMINI -> {
-                val openAI = tab == Provider.OPENAI
-                val configured = if (openAI) connection.openAi else connection.gemini
-                if (openAI) {
-                    OpenAiVoice.entries.forEach { choice ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                            selected = connection.voice == choice, enabled = !connection.busy,
-                            onClick = { connection.setVoice(choice) }
-                        ), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = connection.voice == choice, onClick = null, enabled = !connection.busy)
-                            Spacer(Modifier.width(12.dp))
-                            Text(choice.title, color = Ink, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-                val company = if (openAI) "OpenAI" else "Google"
-                Body("Talk with Nimbus and interrupt spoken replies. $company receives live audio and visible screen labels. API usage is billed separately.")
-                if (openAI && connection.voice == OpenAiVoice.LIVE)
-                    Text("GPT-Live uses a separate Responses model for phone actions. Both can incur charges.",
-                        color = Subtle, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-                if (selected && (!openAI || connection.voice == OpenAiVoice.REALTIME)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        Text("Share screen images", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        Switch(connection.images, onCheckedChange = connection.shareImages)
-                    }
-                    Text("During live sessions only. Images can contain private information.",
-                        color = Subtle, fontSize = 13.sp)
-                }
-                if (configured) {
-                    TextButton(onClick = { connection.key(tab, "") }, enabled = !connection.busy) { Text("Remove API key") }
-                } else {
-                    TextButton(onClick = {
-                        handler.openUri(if (openAI) "https://platform.openai.com/api-keys" else "https://aistudio.google.com/apikey")
-                    }) { Text("Get an API key") }
-                    OutlinedSecureTextField(key, enabled = !connection.busy,
-                        label = { Text("Your API key") }, modifier = Modifier.fillMaxWidth(),
-                        textObfuscationMode = TextObfuscationMode.Hidden, shape = RoundedCornerShape(14.dp))
-                    Text("Encrypted on this device", color = Subtle, fontSize = 13.sp, modifier = Modifier.padding(vertical = 9.dp))
-                    if (!connection.busy) Primary("Connect ${tab.title}", enabled = key.text.isNotBlank(), icon = null) {
-                        connection.key(tab, key.text.toString())
-                    }
-                }
-            }
-        }
-        if (connection.busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-            TextButton(onClick = connection.cancel) { Text("Cancel") }
-        } else if (tab == Provider.LOCAL || (tab == Provider.CHATGPT && connection.account != null) ||
-            (tab == Provider.GEMINI && connection.gemini) || (tab == Provider.OPENAI && connection.openAi)) {
-            Spacer(Modifier.height(10.dp))
-            if (selected) Status(true)
-            else Primary("Use ${tab.title}", icon = null) { connection.select(tab) }
-        }
-        connection.message?.let { Text(it, color = Bad, modifier = Modifier.padding(vertical = 8.dp)) }
-        Spacer(Modifier.height(8.dp))
     }
 }

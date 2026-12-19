@@ -2,6 +2,7 @@ package io.github.himanshujain112.skytaps.control
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Build
 import android.view.Display
 import androidx.core.graphics.scale
@@ -21,11 +22,11 @@ internal fun PhoneService.frames(): Flow<String> = flow {
         val jpeg = withContext(Dispatchers.Main.immediate) {
             try {
                 val before = readScreen()
-                if (!before.allowImage) return@withContext null
+                if (!before.allowImage || visualPlanning || privateInteraction) return@withContext null
                 val shot = capture(before.view.window) ?: return@withContext null
                 val encoded = shot.hardwareBuffer.use { withContext(Dispatchers.Default) { shot.encode() } }
                 val after = readScreen()
-                encoded.takeIf { after.allowImage && before.view == after.view }
+                encoded.takeIf { !privateInteraction && after.allowImage && before.view == after.view }
             } catch (_: UserNotice) {
                 null // Locked, private, inaccessible or protected.
             } catch (_: SecurityException) {
@@ -38,6 +39,26 @@ internal fun PhoneService.frames(): Flow<String> = flow {
         last = jpeg
         delay(1100)
     }
+}
+
+internal data class VisualFrame(val jpeg: String, val viewport: Box)
+
+internal suspend fun PhoneService.visualFrame(screen: Screen): VisualFrame? {
+    val before = readScreen()
+    if (privateInteraction || !before.allowImage || before.view != screen) return null
+    val shot = capture(screen.window) ?: return null
+    val frame = shot.hardwareBuffer.use { buffer ->
+        val viewport = if (Build.VERSION.SDK_INT >= 34) {
+            val rect = Rect()
+            windows.firstOrNull { it.id == screen.window }?.getBoundsInScreen(rect) ?: return null
+            if (rect.width() != buffer.width || rect.height() != buffer.height) return null
+            Box(rect.left, rect.top, rect.right, rect.bottom)
+        } else Box(0, 0, buffer.width, buffer.height)
+        val data = withContext(Dispatchers.Default) { shot.encode() } ?: return null
+        VisualFrame(data, viewport)
+    }
+    val after = readScreen()
+    return frame.takeIf { !privateInteraction && after.allowImage && after.view == screen }
 }
 
 private suspend fun PhoneService.capture(window: Int): AccessibilityService.ScreenshotResult? =

@@ -33,6 +33,7 @@ internal fun PhoneService.readScreen(): LiveScreen {
         val tap = active && node.isClickable
         val edit = active && node.isEditable
         val scroll = active && node.isScrollable
+        val hold = active && node.isLongClickable
         var label = if (node.isVisibleToUser) {
             (node.contentDescription ?: node.hintText ?: if (!node.isEditable) node.text else null)
                 ?.toString()?.trim()?.take(100).orEmpty()
@@ -44,18 +45,33 @@ internal fun PhoneService.readScreen(): LiveScreen {
             val childLabel = visit(child, depth + 1)
             if (label.isBlank() && !scroll) label = childLabel
         }
-        if (items.size < 90 && node.isVisibleToUser && (tap || edit || scroll || ownLabel)) {
+        if (node.isVisibleToUser && (tap || edit || scroll || hold || ownLabel)) {
+            // Keep room for the parent scroll region and the app toolbar even on a long web page.
+            if (items.size >= 120 || items.size >= 90 && !scroll && !edit && !tap) return label
             val rect = Rect().also(node::getBoundsInScreen)
-            @Suppress("DEPRECATION") // isChecked is available back to API 28.
+            @Suppress("DEPRECATION") // isChecked works on every supported version.
             val state = when {
                 node.isCheckable -> if (node.isChecked) "checked" else "unchecked"
+                edit && node.isFocused -> "focused"
                 node.isSelected -> "selected"
                 node.isFocused -> "focused"
                 else -> ""
             }
             val id = node.viewIdResourceName.orEmpty()
-            val fieldValue = if (edit) node.text?.toString() else null
-            items.add(Item(label, tap, edit, scroll, rect.flattenToString(), id, state, fieldValue))
+            val fieldValue = if (edit && !node.isShowingHintText) node.text?.toString() else null
+            val link = tap && (node.extras.getCharSequence("AccessibilityNodeInfo.roleDescription")
+                ?.toString()?.equals("link", ignoreCase = true) == true || node.className == "android.webkit.Link")
+            val directions = if (scroll) node.actionList.mapNotNull {
+                when (it) {
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP -> "up"
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN -> "down"
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT -> "left"
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT -> "right"
+                    else -> null
+                }
+            }.sorted().joinToString(" ") else ""
+            val row = if (tap) node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } else null
+            items.add(Item(label, tap, edit, scroll, rect.flattenToString(), id, state, fieldValue, link, directions, hold, row))
             controls.add(node)
         }
         return label

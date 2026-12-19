@@ -1,6 +1,7 @@
 package io.github.himanshujain112.skytaps.gemini
 
 import android.content.Context
+import io.github.himanshujain112.skytaps.GeminiVision
 import io.github.himanshujain112.skytaps.chat.AccountFile
 import io.github.himanshujain112.skytaps.chat.UserNotice
 import kotlinx.coroutines.*
@@ -75,6 +76,9 @@ class GeminiClient(context: Context) {
 
     suspend fun plan(body: JSONObject): String =
         geminiText(request(geminiRequest(apiKey(), body)))
+
+    internal suspend fun visualStep(model: GeminiVision, goal: String, history: List<String>, jpeg: String) =
+        request(computerRequest(apiKey(), model, goal, history, jpeg))
 
     private suspend fun request(req: Request): JSONObject = suspendCancellableCoroutine { result ->
         val call = http.newCall(req)

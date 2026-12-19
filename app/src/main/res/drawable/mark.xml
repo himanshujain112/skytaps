@@ -1,5 +1,31 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M50,29 C52,29 53,31 54,36 Q57,49 70,52 Q79,54 70,57 Q57,60 54,73 Q50,86 47,73 Q44,60 31,57 Q20,54 31,51 Q44,48 47,35 Q48,29 50,29Z" />
-    <path android:fillColor="#A2FFE0" android:pathData="M73,25 Q74,35 84,36 Q74,38 73,47 Q71,38 62,36 Q71,35 73,25Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The 108-unit NimbusView pose is scaled into the adaptive icon's central safe area. -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.6" android:scaleY="0.6">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="14"
+            android:pathData="M14,58 C12,-1 96,-1 94,58" />
+        <path android:strokeColor="#362C7F" android:strokeWidth="9"
+            android:pathData="M14,58 C12,-1 96,-1 94,58" />
+        <path android:strokeColor="#A69BFF" android:strokeWidth="4"
+            android:pathData="M14,58 C12,-1 96,-1 94,58" />
+        <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="8"
+            android:pathData="M34,86 C20,89 10,79 10,65 C10,56 14,49 21,46 C22,35 31,29 41,31 C51,13 78,19 80,40 C91,41 98,51 98,64 C98,79 87,89 73,86 C63,95 44,95 34,86Z" />
+        <path android:fillColor="#D7D9FF"
+            android:pathData="M14,65 C22,80 31,80 37,78 C47,86 62,86 71,78 C81,81 90,76 95,64 L91,79 L76,86 L55,93 L32,86 L17,80Z" />
+        <path android:strokeColor="#362C7F" android:strokeWidth="3.6"
+            android:pathData="M34,86 C20,89 10,79 10,65 C10,56 14,49 21,46 C22,35 31,29 41,31 C51,13 78,19 80,40 C91,41 98,51 98,64 C98,79 87,89 73,86 C63,95 44,95 34,86Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="8"
+            android:pathData="M6,54 C7,43 23,45 22,56 L20,69 C19,80 3,78 4,67Z M86,56 C85,45 101,43 102,54 L104,67 C105,78 89,80 88,69Z" />
+        <path android:fillColor="#806AFF" android:strokeColor="#362C7F" android:strokeWidth="4"
+            android:pathData="M6,54 C7,43 23,45 22,56 L20,69 C19,80 3,78 4,67Z M86,56 C85,45 101,43 102,54 L104,67 C105,78 89,80 88,69Z" />
+        <path android:strokeColor="#86FFDF" android:strokeWidth="4.5" android:strokeLineCap="round"
+            android:pathData="M13,54 L12,61 M95,54 L96,61" />
+        <path android:fillColor="#25215A"
+            android:pathData="M33.5,55 a5.5,8 0,1 0,11,0 a5.5,8 0,1 0,-11,0Z M63.5,55 a5.5,8 0,1 0,11,0 a5.5,8 0,1 0,-11,0Z" />
+        <path android:strokeColor="#FFAABC" android:strokeWidth="6" android:strokeLineCap="round"
+            android:pathData="M29,67 h5 M74,67 h5" />
+        <path android:strokeColor="#25215A" android:strokeWidth="4.5" android:strokeLineCap="round"
+            android:pathData="M47,66 C50,73 58,73 61,66" />
+    </group>
 </vector>

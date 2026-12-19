@@ -51,17 +51,38 @@ private val ambiguous = setOf(
     "accept", "agree", "i agree", "finish", "update", "enable", "disable", "confirm", "verify", "submit"
 )
 private val search = terms("search", "query", "find")
+private val routineControls = setOf("play", "play video", "pause", "pause video", "search", "back", "home",
+    "previous", "new tab", "chats", "inbox", "messages", "close", "expand", "next video", "full screen")
+
+/** A live model sometimes flags every tap in a sequence. Only relax that flag on known navigation. */
+internal fun liveDecision(step: Step, screen: Screen, geminiLive: Boolean): Decision {
+    val normal = decide(step, screen)
+    if (!geminiLive || !step.sensitive || normal != Decision.REVIEW ||
+        decide(step, screen, modelSensitive = false) != Decision.RUN) return normal
+    return when (step.kind) {
+        Kind.HOME, Kind.BACK, Kind.RECENTS, Kind.DOWN, Kind.UP -> Decision.RUN
+        Kind.TYPE, Kind.TAP -> {
+            val target = screen.items.getOrNull(step.target) ?: return Decision.BLOCK
+            if (isSearchField(target) || step.kind == Kind.TAP && words(target.label) in routineControls &&
+                target.state !in setOf("checked", "unchecked") && !riskyContext.containsMatchIn(target.evidence()))
+                Decision.RUN else normal
+        }
+        else -> normal
+    }
+}
 
 internal fun decide(step: Step, screen: Screen, modelSensitive: Boolean = step.sensitive): Decision {
     val ordinary = if (modelSensitive) Decision.REVIEW else Decision.RUN
-    if (step.kind != Kind.TAP && step.kind != Kind.TYPE) return ordinary
+    if (step.kind !in setOf(Kind.TAP, Kind.TYPE, Kind.LONG_PRESS)) return ordinary
     val item = screen.items.getOrNull(step.target) ?: return Decision.BLOCK
     val target = item.evidence()
     val app = words(screen.app)
     if (protectedApp.containsMatchIn(app) || blocked.containsMatchIn(target)) return Decision.BLOCK
+    if (step.kind == Kind.LONG_PRESS) return Decision.REVIEW
     if (step.kind == Kind.TAP && item.label.isBlank() && item.viewId.isBlank()) return Decision.REVIEW
 
     val label = words(item.label)
+    if (isChrome(screen.app) && item.editable && item.viewId == "${screen.app}:id/url_bar") return ordinary
     if (item.editable && search.containsMatchIn(target)) return ordinary
     val toggle = item.state == "checked" || item.state == "unchecked"
     val generic = label in ambiguous || label.all { it.isDigit() } || toggle

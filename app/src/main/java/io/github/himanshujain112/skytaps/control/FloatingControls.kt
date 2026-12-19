@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.widget.*
 import androidx.core.view.isEmpty
 import io.github.himanshujain112.skytaps.R
+import io.github.himanshujain112.skytaps.live.ListeningService
 import io.github.himanshujain112.skytaps.ui.NimbusView
 import io.github.himanshujain112.skytaps.ui.NimbusView.Mood
 import kotlin.math.abs
@@ -42,6 +43,13 @@ internal class FloatingControls(private val context: Context) {
         layoutDirection = View.LAYOUT_DIRECTION_LTR
     }
     private val nimbus = NimbusView(context)
+    private val cursor = ActionCursor(context)
+    fun point(bounds: String?, kind: Kind) {
+        val target = bounds?.let(Rect::unflattenFromString) ?: return
+        cursor.point(target, kind, onRight, position.y + dp(32))
+    }
+    fun acted() = cursor.performed()
+    fun clearPointer() = cursor.hide()
     private val handle = DragHandle(context).apply { addView(nimbus, dp(65), dp(65)) }
     private val bubble = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -73,7 +81,7 @@ internal class FloatingControls(private val context: Context) {
     }
 
     private fun highlight(bounds: String?) {
-        if (outline.isAttachedToWindow) wm.removeViewImmediate(outline)
+        if (outline.parent != null) wm.removeViewImmediate(outline)
         if (bounds == null) return
         val r = Rect.unflattenFromString(bounds) ?: return
         if (r.isEmpty) return
@@ -91,11 +99,12 @@ internal class FloatingControls(private val context: Context) {
     }
 
     fun hide() {
+        clearPointer()
         row.removeCallbacks(collapse)
         expanded = false
         done = null
         highlight(null)
-        if (row.isAttachedToWindow) wm.removeViewImmediate(row)
+        if (row.parent != null) wm.removeViewImmediate(row)
         bubble.removeAllViews()
     }
 
@@ -107,17 +116,25 @@ internal class FloatingControls(private val context: Context) {
         }
 
     fun busy(status: String, stop: () -> Unit, bounds: String? = null) = display(status, Mood.THINKING, bounds) {
+        if (ListeningService.active.value) button("Pause", purple, ListeningService::pause)
         button("Stop", red, stop)
     }
 
     fun listening(text: String, stop: () -> Unit) = display(text, Mood.LISTENING) {
+        button("Pause", purple, ListeningService::pause)
         button("Stop", red, stop)
     }
 
-    fun review(label: String, bounds: String?, allow: () -> Unit, stop: () -> Unit) =
-        display("$label\nTap Nimbus to review.", Mood.ASKING, bounds) {
-            button("Allow", purple, allow)
-            button("Stop", red, stop)
+    fun paused(resume: () -> Unit, stop: () -> Unit) = display("Paused · Tap Nimbus to resume", Mood.RESTING) {
+        button("Resume", purple, resume)
+        button("Stop", red, stop)
+    }
+
+    fun review(label: String, bounds: String?, allow: () -> Unit, stop: () -> Unit,
+        approveLabel: String = "Allow", cancelLabel: String = "Stop") =
+        display(label, Mood.ASKING, bounds) {
+            button(approveLabel, if (approveLabel == "Delete") red else purple, allow)
+            button(cancelLabel, if (cancelLabel == "Keep") purple else red, stop)
         }
 
     fun result(text: String, done: () -> Unit) {
@@ -129,12 +146,12 @@ internal class FloatingControls(private val context: Context) {
         row.removeCallbacks(collapse)
         done = null
         if (nimbus.mood == Mood.ASKING || mood == Mood.ASKING || mood == Mood.RESTING || mood == Mood.HAPPY)
-            expanded = false
+            expanded = mood == Mood.ASKING
         val refreshActions = menu.isEmpty() || nimbus.mood != mood || mood == Mood.ASKING
         highlight(bounds)
         nimbus.mood = mood
         folded = false
-        handle.contentDescription = if (mood == Mood.ASKING) "Nimbus, review this action" else "Nimbus, show controls"
+        handle.contentDescription = if (expanded) "Nimbus, hide controls" else "Nimbus, show controls"
         if (scroll.parent == null) {
             bubble.addView(scroll)
             bubble.addView(menu, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -168,7 +185,7 @@ internal class FloatingControls(private val context: Context) {
             row.addView(bubble, if (onRight) 0 else 2)
         }
         position.gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START
-        if (!row.isAttachedToWindow) wm.addView(row, position) else wm.updateViewLayout(row, position)
+        if (row.parent == null) wm.addView(row, position) else wm.updateViewLayout(row, position)
     }
 
     private fun LinearLayout.icon(icon: Int, label: String, color: Int, action: () -> Unit) {

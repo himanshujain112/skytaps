@@ -1,3 +1,38 @@
+Skytaps
+Copyright (c) 2026 Skytaps contributors
+
+The combined application is licensed under AGPL-3.0-or-later, without warranty.
+See AGPL-3.0.txt. Original, independent Skytaps code is also available under
+the MIT license in MIT.txt.
+
+Skytaps includes a modified version of the ChatGPT Skydive integration by
+RasulOs and the MobileRun Portal contributors. On 2026-12-19 the Skytaps
+contributors adapted the integration for Skytaps sign-in, accessibility,
+Compose UI, audio replies, app lifecycle and tests.
+https://github.com/droidrun/mobilerun-portal/pull/236
+https://github.com/droidrun/mobilerun-portal/pull/240
+Integration reference f05d55ebdf3836a7d66703afe0446ce8b3870581
+Voice and test reference d467a96388965eeeabbea7f66c58ebf1116fe995
+
+Full source and build instructions are available with each release.
+https://github.com/himanshujain112/skytaps/releases
+
+Mobilerun Portal
+Copyright (C) 2025 Niels Schmidt
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more
+details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 Skytaps uses the following open-source components under the Apache License 2.0.
 See Apache-2.0.txt in this directory for the license terms.
 
@@ -20,3 +55,19 @@ https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
 
 Java Native Access (JNA), used under the Apache License 2.0 option
 https://github.com/java-native-access/jna
+
+MediaPipe Tasks Audio (Phonon voice model support)
+https://github.com/google-ai-edge/mediapipe
+
+Phonon English voice model (litert-community/phonon-31m-en), downloaded separately when needed
+https://huggingface.co/litert-community/phonon-31m-en
+
+WebRTC Android SDK, under the 3-Clause BSD License
+https://github.com/webrtc-sdk/android
+See BSD-3-Clause.txt in this directory for the license terms.
+
+Provider marks identify their respective services. Each owner retains its trademark rights.
+OpenAI Blossom, OpenAI
+https://openai.com/brand/
+Gemini product icon, Google
+https://www.gstatic.com/images/branding/productlogos/gemini_2025/v1/192px.svg

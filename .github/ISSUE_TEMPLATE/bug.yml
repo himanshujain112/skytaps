@@ -16,14 +16,12 @@ body:
   - type: dropdown
     id: mode
     attributes:
-      label: How were you using Skytaps?
+      label: Which mode were you using?
       options:
-        - Local controls
-        - Signed in with ChatGPT
-        - GPT Realtime
-        - GPT-Live
-        - Gemini Live or Flash
-        - Live listening
+        - ChatGPT Skydive
+        - Gemini Live (Beta)
+        - GPT Realtime (Beta)
+        - Local controls (Beta)
         - During setup or sign-in
         - Unsure or unrelated
     validations:

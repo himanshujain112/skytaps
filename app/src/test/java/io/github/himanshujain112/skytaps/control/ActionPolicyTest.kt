@@ -11,6 +11,18 @@ class ActionPolicyTest {
     private fun caption(text: String) = button(text).copy(clickable = false)
     private fun screen(vararg items: Item, app: String = "example.app") = Screen(app, 1, items.toList())
 
+    @Test fun geminiKeepsNavigationHandsFreeButCannotBypassAnIndependentRiskDecision() {
+        val flagged = tap.copy(sensitive = true)
+        assertEquals(Decision.RUN, liveDecision(flagged, screen(button("Play video")), true))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Play video")), false))
+        assertEquals(Decision.RUN, liveDecision(type.copy(sensitive = true), screen(field("Search")), true))
+        for (label in listOf("Send money", "Pay", "Delete", "Transfer", "Save changes", "Share"))
+            assertEquals(label, Decision.REVIEW, liveDecision(flagged, screen(button(label)), true))
+        assertEquals(Decision.BLOCK, liveDecision(flagged, screen(button("Allow")), true))
+        assertEquals(Decision.BLOCK, liveDecision(flagged, screen(button("Open", "app:id/password")), true))
+        assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Play", "app:id/transfer")), true))
+    }
+
     @Test fun ordinaryNavigationRuns() {
         val clock = screen(button("Alarm").copy(state = "checked"), button("Delete alarm"))
         assertEquals(Decision.RUN, decide(tap, clock))
