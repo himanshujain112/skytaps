@@ -47,7 +47,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("io.github.webrtc-sdk:android:137.7151.05")
-    implementation("com.google.mediapipe:tasks-audio:1.4.0")
+    implementation("com.google.mediapipe:tasks-audio:1.5.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213")
 }
